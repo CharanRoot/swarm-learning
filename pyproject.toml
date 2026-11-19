@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orbit-control"
+version = "0.1.0.dev0"
+description = "Control Tower's control game played by an Orbit team"
+requires-python = ">=3.13"
+
+[tool.setuptools]
+packages = ["orbit_control"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

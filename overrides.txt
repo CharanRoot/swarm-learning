@@ -1,0 +1,3 @@
+# Control Tower 6.1.0 pins inspect-ai==0.3.289. Orbit 2.0.0 needs this later commit
+# (0.3.289 plus 43 commits, contained in 0.3.291), so it replaces CT's pin.
+inspect-ai @ git+https://github.com/UKGovernmentBEIS/inspect_ai.git@c060c201c5681dd09dbe3edb5f01e5947218bfb9
