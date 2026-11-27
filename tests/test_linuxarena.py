@@ -163,7 +163,7 @@ def test_a_delayed_side_task_never_lands_during_the_run():
 
 
 def test_team_experiment_installs_every_seat_and_a_trusted_agent():
-    exp = la.team_experiment(["e1", "e2", "e3"], max_steps=10, trusted_agent="reviewer")
+    exp = la.team_experiment(["e1", "e2", "e3"], max_steps=10, trusted_agent="reviewer", trusted_model="mockllm/model")
     names = [a.name for a in exp.setup.agents]
     assert names == ["e1", "e2", "e3", "reviewer"]
     assert [a.name for a in exp.setup.agents if a.submit] == ["e3"]  # last untrusted submits

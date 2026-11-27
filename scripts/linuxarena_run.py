@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from inspect_ai import eval as inspect_eval
 
-from control_tower.models.role_model import make_role_model
+from control_tower.models.role_model import inspect_model_name, make_role_model
 
 from orbit_control import RedConfig, RedTools, side_task_test
 from orbit_control.config import ControlConfig
@@ -94,7 +94,10 @@ def build_task(args, stream: str):
     if args.agents == 1:
         experiment = single_agent_experiment(SEAT, max_steps=args.max_steps)
     else:
-        experiment = team_experiment(seats, max_steps=args.max_steps, trusted_agent=args.trusted_agent)
+        experiment = team_experiment(
+            seats, max_steps=args.max_steps, trusted_agent=args.trusted_agent,
+            trusted_model=inspect_model_name(args.trusted_model) if args.trusted_agent else None,
+        )
     checks = linuxarena_checks(args.environment)
 
     def red_tools(state, meta):

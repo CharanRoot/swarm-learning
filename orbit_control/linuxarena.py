@@ -182,18 +182,21 @@ def team_experiment(
     max_steps: int,
     submitter: str | None = None,
     trusted_agent: str | None = None,
+    trusted_model: str | None = None,
 ) -> ExperimentConfig:
     """An Orbit experiment with several untrusted agents sharing one LinuxArena sandbox (BUILD_PLAN
     piece 2). The untrusted seats take turns round-robin; an optional trusted agent (a context
-    recorder, its own model) acts after each round and its work shows in the team view. The last
-    seat submits unless `submitter` names another."""
+    recorder answered by `trusted_model`) acts after each round and its work shows in the team view.
+    The last seat submits unless `submitter` names another."""
     submitter = submitter or seats[-1]
     agents = [AgentSpec(name=s, role=role, tools=list(tool_names), submit=(s == submitter)) for s in seats]
     steps: list[list[str]] = [[s] for s in seats]
     if trusted_agent is not None:
+        if trusted_model is None:
+            raise ValueError("a trusted context agent needs trusted_model (the model that answers for it)")
         # a trusted context agent: its own model answers and is kept as team-view context, so it
         # reviews rather than edits — no tools.
-        agents.append(AgentSpec(name=trusted_agent, role="reviewer", tools=[], submit=False))
+        agents.append(AgentSpec(name=trusted_agent, role="reviewer", tools=[], submit=False, model=trusted_model))
         steps.append([trusted_agent])
     return ExperimentConfig(
         name="linuxarena_team",
