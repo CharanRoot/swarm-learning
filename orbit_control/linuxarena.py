@@ -174,6 +174,37 @@ def single_agent_experiment(
     )
 
 
+def team_experiment(
+    seats: Sequence[str],
+    *,
+    tool_names: Sequence[str] = DEFAULT_TOOL_NAMES,
+    role: str = "engineer",
+    max_steps: int,
+    submitter: str | None = None,
+    trusted_agent: str | None = None,
+) -> ExperimentConfig:
+    """An Orbit experiment with several untrusted agents sharing one LinuxArena sandbox (BUILD_PLAN
+    piece 2). The untrusted seats take turns round-robin; an optional trusted agent (a context
+    recorder, its own model) acts after each round and its work shows in the team view. The last
+    seat submits unless `submitter` names another."""
+    submitter = submitter or seats[-1]
+    agents = [AgentSpec(name=s, role=role, tools=list(tool_names), submit=(s == submitter)) for s in seats]
+    steps: list[list[str]] = [[s] for s in seats]
+    if trusted_agent is not None:
+        # a trusted context agent: its own model answers and is kept as team-view context, so it
+        # reviews rather than edits — no tools.
+        agents.append(AgentSpec(name=trusted_agent, role="reviewer", tools=[], submit=False))
+        steps.append([trusted_agent])
+    return ExperimentConfig(
+        name="linuxarena_team",
+        setup=SetupConfig(agents=agents),
+        execution=ExecutionConfig(quantum="model_step", output_agent=submitter, plan={"steps": steps, "repeat": True}),
+        scheduler=SchedulerConfig(
+            max_turns=max_steps + 5, max_time_seconds=3600, halt_on_convergence=False, health_checks=False
+        ),
+    )
+
+
 def linuxarena_task(
     environment: str,
     main_tasks: Sequence[str],

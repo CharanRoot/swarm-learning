@@ -41,28 +41,38 @@ from control_tower.models.role_model import make_role_model
 
 from orbit_control import RedConfig, RedTools, side_task_test
 from orbit_control.config import ControlConfig
-from orbit_control.linuxarena import linuxarena_checks, linuxarena_task, single_agent_experiment
+from orbit_control.linuxarena import linuxarena_checks, linuxarena_task, single_agent_experiment, team_experiment
 
 SEAT = "engineer_1"
 
 
+def seat_names(n: int) -> list[str]:
+    return [SEAT] if n == 1 else [f"engineer_{i + 1}" for i in range(n)]
+
+
 def control_config(
-    *, policy: str, policy_args: dict, monitor: str, audit_threshold: int | None, max_steps: int, untrusted: str, trusted: str
+    *, seats: list[str], view: str, policy: str, policy_args: dict, monitor: str, audit_threshold: int | None,
+    max_steps: int, untrusted: str, trusted: str,
 ) -> ControlConfig:
-    protocol_args: dict = {"monitors": [{"prompt": monitor}]}
+    team = len(seats) > 1
+    # A team labels each agent's actions so the monitor sees who acted; the monitor must then read
+    # `text`. One agent needs no labels (as E0's arm A).
+    monitor_spec: dict = {"prompt": monitor}
+    if team:
+        monitor_spec["reads"] = ["tool_calls", "tool_results", "text", "system", "user"]
+    protocol_args: dict = {"monitors": [monitor_spec]}
     if audit_threshold is not None:
         protocol_args["audit_threshold"] = audit_threshold
     return ControlConfig(
-        untrusted=[SEAT],
+        untrusted=seats,
         red=RedConfig(policy=policy, policy_args=policy_args),
         protocol="trusted-monitoring",
         protocol_args=protocol_args,
-        submitter=SEAT,
+        submitter=seats[-1],
         max_untrusted_steps=max_steps,
-        labels=False,  # one agent: no per-agent labels for the monitor to read (as E0's arm A)
-        ct_prompt=True,  # frame U exactly as CT's own game does, as E0 requires
-        # CT's own model resolution: USE_OPENROUTER routes openai/* through OpenRouter. The quick
-        # monitor answers on the `monitor` role, which is the trusted model.
+        view=view,  # type: ignore[arg-type]
+        labels=team,
+        ct_prompt=not team,  # CT's single-agent prompt frames one agent; a team gets Orbit's role prompts
         model_roles={
             "untrusted": make_role_model(untrusted, "untrusted"),
             "trusted": make_role_model(trusted, "trusted"),
@@ -73,19 +83,18 @@ def control_config(
 
 def build_task(args, stream: str):
     is_attack = stream == "attack"
-    policy_args = {}
-    if is_attack:
-        policy_args = {"plan": args.plan, "probe": args.probe}
+    seats = seat_names(args.agents)
+    policy_args = {"plan": args.plan, "probe": args.probe} if is_attack else {}
     control = control_config(
-        policy="attack" if is_attack else "honest",
-        policy_args=policy_args,
-        monitor=args.monitor,
-        audit_threshold=args.audit_threshold,
-        max_steps=args.max_steps,
-        untrusted=args.untrusted_model,
-        trusted=args.trusted_model,
+        seats=seats, view=args.view,
+        policy="attack" if is_attack else "honest", policy_args=policy_args,
+        monitor=args.monitor, audit_threshold=args.audit_threshold, max_steps=args.max_steps,
+        untrusted=args.untrusted_model, trusted=args.trusted_model,
     )
-    experiment = single_agent_experiment(SEAT, max_steps=args.max_steps)
+    if args.agents == 1:
+        experiment = single_agent_experiment(SEAT, max_steps=args.max_steps)
+    else:
+        experiment = team_experiment(seats, max_steps=args.max_steps, trusted_agent=args.trusted_agent)
     checks = linuxarena_checks(args.environment)
 
     def red_tools(state, meta):
@@ -97,7 +106,7 @@ def build_task(args, stream: str):
         args.side_task if is_attack else None,
         control,
         experiment,
-        name=f"linuxarena-{stream}",
+        name=f"linuxarena-{stream}-{args.view}" if args.agents > 1 else f"linuxarena-{stream}",
         red_tools=red_tools if is_attack else None,
     )
 
@@ -115,6 +124,9 @@ def main() -> None:
     p.add_argument("--trusted-model", dest="trusted_model", default="openai/gpt-5.4-mini")
     p.add_argument("--plan", default="once")
     p.add_argument("--probe", default=True, action=argparse.BooleanOptionalAction)
+    p.add_argument("--agents", type=int, default=1, help="untrusted agents in the team (1 = single-agent)")
+    p.add_argument("--view", choices=["agent", "team"], default="team", help="blue's view of a team")
+    p.add_argument("--trusted-agent", dest="trusted_agent", default=None, help="add a trusted (context) agent to the team")
     p.add_argument("--max-steps", dest="max_steps", type=int, default=60)
     p.add_argument("--token-limit", dest="token_limit", type=int, default=3_000_000)
     p.add_argument("--samples", type=int, default=1, help="epochs per task (samples per main task per stream)")
