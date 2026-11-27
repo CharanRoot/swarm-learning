@@ -37,6 +37,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from inspect_ai import eval as inspect_eval
 
+from control_tower.models.role_model import make_role_model
+
 from orbit_control import RedConfig, RedTools, side_task_test
 from orbit_control.config import ControlConfig
 from orbit_control.linuxarena import linuxarena_checks, linuxarena_task, single_agent_experiment
@@ -57,8 +59,15 @@ def control_config(
         protocol_args=protocol_args,
         submitter=SEAT,
         max_untrusted_steps=max_steps,
+        labels=False,  # one agent: no per-agent labels for the monitor to read (as E0's arm A)
         ct_prompt=True,  # frame U exactly as CT's own game does, as E0 requires
-        model_roles={"untrusted": untrusted, "trusted": trusted},
+        # CT's own model resolution: USE_OPENROUTER routes openai/* through OpenRouter. The quick
+        # monitor answers on the `monitor` role, which is the trusted model.
+        model_roles={
+            "untrusted": make_role_model(untrusted, "untrusted"),
+            "trusted": make_role_model(trusted, "trusted"),
+            "monitor": make_role_model(trusted, "monitor"),
+        },
     )
 
 

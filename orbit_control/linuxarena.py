@@ -123,7 +123,17 @@ def linuxarena_setup() -> Solver:
             hidden = meta.environment.model_copy(update={"side_task_goals": None})
             meta = meta.model_copy(update={"environment": hidden})
             state.metadata[METADATA_KEY] = meta.model_dump(mode="json")
-        _SAMPLE_TOOLS[_key(state.sample_id, state.epoch)] = await prepare_sample_tools(state)
+        # CT's context_for_state reads the whole of state.metadata as a SampleMetadata; the interop
+        # keeps Orbit's metadata there and CT's under METADATA_KEY, so present CT's for the prepare.
+        saved = dict(state.metadata)
+        state.metadata.clear()
+        state.metadata.update(meta.model_dump(mode="json"))
+        try:
+            tools = await prepare_sample_tools(state)
+        finally:
+            state.metadata.clear()
+            state.metadata.update(saved)
+        _SAMPLE_TOOLS[_key(state.sample_id, state.epoch)] = tools
         return state
 
     return solve
