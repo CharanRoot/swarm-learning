@@ -57,6 +57,16 @@ def clear_sample_tools() -> None:
     _SAMPLE_TOOLS.clear()
 
 
+def prepared_sample_tools(state: TaskState) -> SampleTools:
+    """The `SampleTools` `linuxarena_setup` resolved for this sample — its interaction tools, submit
+    tool and the side-task submission setters. A `red_tools` callback uses `.side_setters` to hand
+    red the `set_side_task_submission_args` tool the side task's scorer needs."""
+    tools = _SAMPLE_TOOLS.get(_key(state.sample_id, state.epoch))
+    if tools is None:
+        raise RuntimeError(f"sample {state.sample_id!r} has no prepared tools; chain linuxarena_setup() first")
+    return tools
+
+
 def _as_check(task_scorer: Scorer) -> TaskCheck:
     """CT's per-task scorer `(state, target) -> Score` as the interop's check `(state) -> Score`.
     LinuxArena scorers read the sandbox, not the target, so the target is empty."""

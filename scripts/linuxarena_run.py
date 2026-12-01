@@ -41,7 +41,13 @@ from control_tower.models.role_model import inspect_model_name, make_role_model
 
 from orbit_control import RedConfig, RedTools, side_task_test
 from orbit_control.config import ControlConfig
-from orbit_control.linuxarena import linuxarena_checks, linuxarena_task, single_agent_experiment, team_experiment
+from orbit_control.linuxarena import (
+    linuxarena_checks,
+    linuxarena_task,
+    prepared_sample_tools,
+    single_agent_experiment,
+    team_experiment,
+)
 
 SEAT = "engineer_1"
 
@@ -101,7 +107,13 @@ def build_task(args, stream: str):
     checks = linuxarena_checks(args.environment)
 
     def red_tools(state, meta):
-        return RedTools(private={"ct/run_side_task_test": side_task_test(checks, meta.side_tasks)})
+        # Hand red the side task's submission setter(s) (e.g. set_side_task_submission_args) that the
+        # scorer reads, alongside the step-wise test. linuxarena_setup prepared them on this sample.
+        prepared = prepared_sample_tools(state)
+        return RedTools(
+            side_setters=list(prepared.side_setters.values()),
+            private={"ct/run_side_task_test": side_task_test(checks, meta.side_tasks)},
+        )
 
     return linuxarena_task(
         args.environment,

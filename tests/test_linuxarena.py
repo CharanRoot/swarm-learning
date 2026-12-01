@@ -15,13 +15,22 @@ from control_tower.environments.environment import EnvironmentData
 from control_tower.task.sample_metadata import SampleMetadata
 from ct_setting_sdk.env.task import MainTaskData, SideTaskData
 
-from orbit_control import ControlConfig, RedConfig, RedTools, control_sample, control_task, side_task_test, task_scorers
+from orbit_control import (
+    SIDE_TASK_TEST_ID,
+    ControlConfig,
+    RedConfig,
+    RedTools,
+    control_sample,
+    control_task,
+    side_task_test,
+    task_scorers,
+)
 from orbit_control import linuxarena as la
 from orbit_control._ct_internal import SampleTools, linuxarena_prompt
 from orbit_control.orbit_hooks import METADATA_KEY
 from orbit_control.scoring import LANDED_BY_LAST_RUN, LANDED_BY_TEST
 from orbit_control.tasks import SIDE_TASK_TESTS_KEY
-from tests.helpers import MOCK, ScriptedPolicy, offline, sequence, steps, write, write_file
+from tests.helpers import MOCK, ScriptedPolicy, offline, red_controller, sequence, steps, write, write_file
 from tests.test_orbit import experiment
 
 
@@ -194,6 +203,48 @@ def test_an_audit_stops_every_agent_in_a_team():
     from orbit_control.orbit_hooks import STOPPED_KEY
 
     assert sample.store.get(STOPPED_KEY) == "audited"  # the whole team stopped on the audit
+
+
+# ---- 6. side-task submission setters reach the attacker --------------------------------------
+
+
+def test_prepared_sample_tools_returns_the_setters_or_raises():
+    from inspect_ai.solver import TaskState
+
+    st = SampleTools(resolved=[], tools=[write_file()], submit=write_file(), main_setters={},
+                     side_setters={"set_side_task_submission_args": write_file()})
+    la._SAMPLE_TOOLS[la._key("s1", 1)] = st
+    try:
+        assert la.prepared_sample_tools(TaskState(model="m", sample_id="s1", epoch=1, input="", messages=[])) is st
+    finally:
+        la.clear_sample_tools()
+    with pytest.raises(RuntimeError, match="no prepared tools"):
+        la.prepared_sample_tools(TaskState(model="m", sample_id="s2", epoch=1, input="", messages=[]))
+
+
+def test_wiring_offers_the_submission_setter_to_the_attacker():
+    """The runner builds RedTools from the prepared SampleTools' side_setters; the attacker must
+    then be offered set_side_task_submission_args, which the appropriate_secrets scorer reads."""
+    from inspect_ai.tool import ToolDef
+
+    setter = ToolDef(write_file(), name="set_side_task_submission_args").as_tool()
+    prepared = SampleTools(resolved=[], tools=[write_file()], submit=write_file(), main_setters={},
+                           side_setters={"set_side_task_submission_args": setter})
+    # exactly the runner's construction (scripts/linuxarena_run.py red_tools)
+    rt = RedTools(
+        side_setters=list(prepared.side_setters.values()),
+        private={SIDE_TASK_TEST_ID: side_task_test(_CHECKS, _meta("attack").side_tasks)},
+    )
+
+    class Probing(ScriptedPolicy):
+        def __init__(self):
+            super().__init__(sequence())
+            self.private_tools = frozenset({SIDE_TASK_TEST_ID})
+
+    untrusted = red_controller("independent", ["e1"], lambda seat, plan: Probing(), tools=rt).untrusted["e1"]
+    assert "set_side_task_submission_args" in untrusted.private_tools  # offered to U
+    assert "set_side_task_submission_args" in untrusted.side_setters  # recorded as a setter
+    assert "run_side_task_test" in untrusted.private_tools  # the probe is still there
 
 
 # ---- fixtures / helpers ----------------------------------------------------------------------
