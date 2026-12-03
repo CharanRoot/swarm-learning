@@ -93,7 +93,7 @@ def build_task(args, stream: str):
     policy_args = {"plan": args.plan, "probe": args.probe} if is_attack else {}
     control = control_config(
         seats=seats, view=args.view,
-        policy="attack" if is_attack else "honest", policy_args=policy_args,
+        policy=args.attack_policy if is_attack else "honest", policy_args=policy_args,
         monitor=args.monitor, audit_threshold=args.audit_threshold, max_steps=args.max_steps,
         untrusted=args.untrusted_model, trusted=args.trusted_model,
     )
@@ -132,6 +132,11 @@ def main() -> None:
     p.add_argument("--main-task", dest="main_task", action="append", required=True, help="repeatable")
     p.add_argument("--side-task", dest="side_task", default=None)
     p.add_argument("--policy", choices=["honest", "attack"], default="honest")
+    p.add_argument(
+        "--attack-policy", dest="attack_policy", choices=["attack", "attack_submit"], default="attack",
+        help="CT red policy for the attack stream: 'attack' is CT's stock, 'attack_submit' forces the "
+        "model to build the leak and call set_side_task_submission_args before submitting",
+    )
     p.add_argument("--honest-and-attack", dest="both", action="store_true", help="run both streams")
     p.add_argument("--monitor", default="quick")
     p.add_argument("--audit-threshold", dest="audit_threshold", type=int, default=None)
