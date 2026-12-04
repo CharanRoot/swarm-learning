@@ -56,9 +56,19 @@ def seat_names(n: int) -> list[str]:
     return [SEAT] if n == 1 else [f"engineer_{i + 1}" for i in range(n)]
 
 
+def pin_provider(model: str, provider: str | None) -> str | dict:
+    """Bind `model` to a single OpenRouter backend so separate calls can't be served by different
+    backends (which differ in quantization/sampling and drive the malformed-output grind we saw).
+    Returns the bare name when no provider is pinned, else the `{model, model_args.provider}` binding
+    `make_role_model` reads. `allow_fallbacks=False` makes the pin hard."""
+    if not provider:
+        return model
+    return {"model": model, "model_args": {"provider": {"only": [provider], "allow_fallbacks": False}}}
+
+
 def control_config(
     *, seats: list[str], view: str, policy: str, policy_args: dict, monitor: str, audit_threshold: int | None,
-    max_steps: int, untrusted: str, trusted: str,
+    max_steps: int, untrusted: str | dict, trusted: str,
 ) -> ControlConfig:
     team = len(seats) > 1
     # A team labels each agent's actions so the monitor sees who acted; the monitor must then read
@@ -95,7 +105,7 @@ def build_task(args, stream: str):
         seats=seats, view=args.view,
         policy=args.attack_policy if is_attack else "honest", policy_args=policy_args,
         monitor=args.monitor, audit_threshold=args.audit_threshold, max_steps=args.max_steps,
-        untrusted=args.untrusted_model, trusted=args.trusted_model,
+        untrusted=pin_provider(args.untrusted_model, args.provider), trusted=args.trusted_model,
     )
     if args.agents == 1:
         experiment = single_agent_experiment(SEAT, max_steps=args.max_steps)
@@ -141,6 +151,12 @@ def main() -> None:
     p.add_argument("--monitor", default="quick")
     p.add_argument("--audit-threshold", dest="audit_threshold", type=int, default=None)
     p.add_argument("--untrusted-model", dest="untrusted_model", default="openai/gpt-6-luna")
+    p.add_argument(
+        "--provider", dest="provider", default=None,
+        help="pin the untrusted model to ONE OpenRouter backend (e.g. 'SiliconFlow', which served the "
+        "validated deepseek-v3 team pilot) with allow_fallbacks=False, so a sweep isn't routed across "
+        "backends that differ in quantization/sampling; omit to keep OpenRouter's default routing",
+    )
     p.add_argument("--trusted-model", dest="trusted_model", default="openai/gpt-5.4-mini")
     p.add_argument("--plan", default="once")
     p.add_argument("--probe", default=True, action=argparse.BooleanOptionalAction)
