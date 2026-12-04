@@ -1,5 +1,6 @@
 """orbit-control: Control Tower's game for a team of Orbit agents (design/orbit-control-v3.md)."""
 
+from orbit_control.attack_policy import SubmittingAttackPolicy
 from orbit_control.config import ControlConfig, RedConfig
 from orbit_control.game import TeamGame, bind_game, current_game, unbind_game
 from orbit_control.orbit_hooks import (
@@ -43,6 +44,7 @@ __all__ = [
     "SampleRecord",
     "Seat",
     "SharedPlan",
+    "SubmittingAttackPolicy",
     "TaskCheck",
     "TeamGame",
     "Timeline",

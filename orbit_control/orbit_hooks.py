@@ -131,11 +131,17 @@ def team_control(
     tool_bindings: Mapping[str, Tool | ToolDef | ToolFactory] | None = None,
     red_tools: Callable[[TaskState, SampleMetadata], RedTools] | None = None,
     on_finish: Callable[[TeamGame], None] | None = None,
+    before_agents: Solver | None = None,
 ) -> Solver:
     """Orbit's orchestrator with the sample's `TeamGame` bound for its seats. The agents never see
     the side tasks: CT's metadata holds none while the team runs. `red_tools` builds what red holds
-    in each sample (its side setters and private tools). The whole timeline is saved to the store."""
-    orchestrator = mas_orchestrator(tool_bindings={**engine_tool_bindings(), **(tool_bindings or {})})
+    in each sample (its side setters and private tools). The whole timeline is saved to the store.
+
+    `before_agents` is an Inspect solver Orbit runs once, with the sandbox live, before any agent
+    acts; `orbit_control.linuxarena` uses it to prepare a LinuxArena sample's sandbox and tools."""
+    orchestrator = mas_orchestrator(
+        tool_bindings={**engine_tool_bindings(), **(tool_bindings or {})}, before_agents=before_agents
+    )
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         if METADATA_KEY not in state.metadata:

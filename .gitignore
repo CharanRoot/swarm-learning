@@ -8,3 +8,5 @@ __pycache__/
 docs/
 orbit_control.egg-info/
 design/
+.env
+.settings
